@@ -59,11 +59,10 @@ def detect_image(image):
     with torch.inference_mode():
         output = model(input_tensor)
         probabilities = torch.softmax(output, dim=1)[0]
-print("RAW OUTPUT:", output)
-print("SOFTMAX:", probabilities)
-    real_probability = probabilities[0].item()
-    ai_probability = probabilities[1].item()
-
+        print("RAW OUTPUT:", output)
+        print("SOFTMAX:", probabilities)
+    ai_probability = probabilities[0].item()
+    real_probability = probabilities[1].item()
     if ai_probability > THRESHOLD:
         label = "Likely AI-generated"
         confidence = ai_probability
