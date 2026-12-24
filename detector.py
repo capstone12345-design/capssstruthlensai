@@ -18,12 +18,15 @@ IMAGE_TRANSFORM = transforms.Compose([
     )
 ])
 
-
 def create_model():
     model = models.resnet50(weights=None)
-    model.fc = nn.Linear(model.fc.in_features, 1)
-    return model
 
+    model.fc = nn.Sequential(
+        nn.Dropout(0.5),
+        nn.Linear(model.fc.in_features, 2)
+    )
+
+    return model
 
 @st.cache_resource(show_spinner="Loading AI image detector...")
 def load_detector():
@@ -49,6 +52,7 @@ def load_detector():
     return model
 
 
+
 def detect_image(image):
     image = image.convert("RGB")
 
@@ -56,15 +60,18 @@ def detect_image(image):
     input_tensor = IMAGE_TRANSFORM(image).unsqueeze(0)
 
     with torch.inference_mode():
-        logit = model(input_tensor)
-        ai_probability = torch.sigmoid(logit).item()
+        output = model(input_tensor)
+        probabilities = torch.softmax(output, dim=1)[0]
 
-    if ai_probability > THRESHOLD:
+    real_probability = probabilities[0].item()
+    ai_probability = probabilities[1].item()
+
+    if ai_probability > real_probability:
         label = "Likely AI-generated"
         confidence = ai_probability
     else:
         label = "Likely real"
-        confidence = 1.0 - ai_probability
+        confidence = real_probability
 
     return {
         "label": label,
