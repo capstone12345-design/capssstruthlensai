@@ -20,13 +20,16 @@ IMAGE_TRANSFORM = transforms.Compose([
 ])
 
 
-@st.cache_resource(show_spinner="Loading the lightweight AI detector...")
+@st.cache_resource(show_spinner="Loading the AI image detector...")
 def load_detector():
-    # Keep the model on CPU to avoid downloading GPU/CUDA packages.
+
     torch.set_num_threads(1)
 
     model = models.resnet50(weights=None)
-    model.fc = nn.Linear(model.fc.in_features, 1)
+    model.fc = nn.Sequential(
+        nn.Dropout(p=0.5),
+        nn.Linear(model.fc.in_features, 1)
+    )
 
     weights_path = hf_hub_download(
         repo_id=MODEL_ID,
@@ -34,15 +37,7 @@ def load_detector():
     )
 
     state = load_file(weights_path, device="cpu")
-
-    # Support either direct ResNet keys or keys prefixed with "backbone.".
-    if state and all(key.startswith("backbone.") for key in state):
-        state = {
-            key.replace("backbone.", "", 1): value
-            for key, value in state.items()
-        }
-
-    model.load_state_dict(state)
+    model.load_state_dict(state, strict=True)
     model.eval()
     return model
 
@@ -50,24 +45,23 @@ def load_detector():
 def detect_image(image):
     image = image.convert("RGB")
 
-    # Resize very large uploads before processing to keep memory use modest.
     image.thumbnail((1600, 1600))
 
     model = load_detector()
     input_tensor = IMAGE_TRANSFORM(image).unsqueeze(0)
 
     with torch.inference_mode():
-        probability = torch.sigmoid(model(input_tensor)).item()
+        ai_probability = torch.sigmoid(model(input_tensor)).item()
 
-    if probability > THRESHOLD:
+    if ai_probability >= THRESHOLD:
         label = "Likely AI-generated"
-        confidence = probability
+        confidence = ai_probability
     else:
         label = "Likely real"
-        confidence = 1.0 - probability
+        confidence = 1.0 - ai_probability
 
     return {
         "label": label,
         "confidence": max(0.0, min(1.0, confidence)),
-        "ai_probability": max(0.0, min(1.0, probability))
+        "ai_probability": max(0.0, min(1.0, ai_probability))
     }
