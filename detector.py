@@ -36,13 +36,14 @@ def load_detector():
         filename="model/model_imager-1-tiny.pth"
     )
 
-    state_dict = torch.load(
-        weights_path,
-        map_location="cpu",
-        weights_only=True
-    )
+ checkpoint = torch.load(
+    weights_path,
+    map_location="cpu",
+    weights_only=True
+)
 
-    model.load_state_dict(state_dict)
+state_dict = checkpoint["model"]
+model.load_state_dict(state_dict)
     model.eval()
 
     return model
