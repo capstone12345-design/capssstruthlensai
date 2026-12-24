@@ -3,10 +3,10 @@ import torch
 import torch.nn as nn
 from torchvision import models, transforms
 from huggingface_hub import hf_hub_download
-from safetensors.torch import load_file
+
 
 MODEL_ID = "Imagers/Imager-1-tiny"
-MODEL_FILE = "model_imager-1-tiny.safetensors"
+MODEL_FILE = "model/model_imager-1-tiny.pth"
 THRESHOLD = 0.385
 
 IMAGE_TRANSFORM = transforms.Compose([
@@ -20,23 +20,37 @@ IMAGE_TRANSFORM = transforms.Compose([
 ])
 
 
+class ImagerTiny(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.backbone = models.resnet50(weights=None)
+        self.backbone.fc = nn.Linear(self.backbone.fc.in_features, 1)
+
+    def forward(self, image):
+        return self.backbone(image)
+
+
 @st.cache_resource(show_spinner="Loading the AI image detector...")
 def load_detector():
-
     torch.set_num_threads(1)
-
-    model = models.resnet50(weights=None)
-    model.fc = nn.Sequential(
-        nn.Dropout(p=0.5),
-        nn.Linear(model.fc.in_features, 1)
-    )
 
     weights_path = hf_hub_download(
         repo_id=MODEL_ID,
         filename=MODEL_FILE
     )
 
-    state = load_file(weights_path, device="cpu")
+    model = ImagerTiny()
+
+    try:
+        state = torch.load(
+            weights_path,
+            map_location="cpu",
+            weights_only=True
+        )
+    except TypeError:
+   
+        state = torch.load(weights_path, map_location="cpu")
+
     model.load_state_dict(state, strict=True)
     model.eval()
     return model
@@ -44,16 +58,16 @@ def load_detector():
 
 def detect_image(image):
     image = image.convert("RGB")
-
     image.thumbnail((1600, 1600))
 
     model = load_detector()
     input_tensor = IMAGE_TRANSFORM(image).unsqueeze(0)
 
     with torch.inference_mode():
-        ai_probability = torch.sigmoid(model(input_tensor)).item()
+        logit = model(input_tensor)
+        ai_probability = torch.sigmoid(logit).item()
 
-    if ai_probability >= THRESHOLD:
+    if ai_probability > THRESHOLD:
         label = "Likely AI-generated"
         confidence = ai_probability
     else:
