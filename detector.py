@@ -4,10 +4,8 @@ import torch
 import torch.nn as nn
 from torchvision import models, transforms
 from huggingface_hub import hf_hub_download
-from safetensors.torch import load_file
 
 MODEL_ID = "Imagers/Imager-1-tiny"
-MODEL_FILE = "model_imager-1-tiny.safetensors"
 THRESHOLD = 0.385
 
 IMAGE_TRANSFORM = transforms.Compose([
@@ -21,38 +19,30 @@ IMAGE_TRANSFORM = transforms.Compose([
 ])
 
 
-class ImagerTiny(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.backbone = models.resnet50(weights=None)
-        self.backbone.fc = nn.Sequential(
-            nn.Dropout(p=0.0),
-            nn.Linear(self.backbone.fc.in_features, 2)
-        )
-
-    def forward(self, x):
-        return self.backbone(x)
+def create_model():
+    model = models.resnet50(weights=None)
+    model.fc = nn.Linear(model.fc.in_features, 1)
+    return model
 
 
 @st.cache_resource(show_spinner="Loading AI image detector...")
 def load_detector():
     torch.set_num_threads(1)
 
-    model = ImagerTiny()
+    model = create_model()
 
     weights_path = hf_hub_download(
         repo_id=MODEL_ID,
-        filename=MODEL_FILE
+        filename="model/model_imager-1-tiny.pth"
     )
 
-    original_weights = load_file(weights_path, device="cpu")
+    state_dict = torch.load(
+        weights_path,
+        map_location="cpu",
+        weights_only=True
+    )
 
-    state_dict = {
-        "backbone." + key: value
-        for key, value in original_weights.items()
-    }
-
-    model.load_state_dict(state_dict, strict=True)
+    model.load_state_dict(state_dict)
     model.eval()
 
     return model
@@ -60,16 +50,13 @@ def load_detector():
 
 def detect_image(image):
     image = image.convert("RGB")
-    image.thumbnail((1600, 1600))
 
     model = load_detector()
     input_tensor = IMAGE_TRANSFORM(image).unsqueeze(0)
 
     with torch.inference_mode():
-        logits = model(input_tensor)
-        probabilities = torch.softmax(logits, dim=1)
-
-    ai_probability = probabilities[0][1].item()
+        logit = model(input_tensor)
+        ai_probability = torch.sigmoid(logit).item()
 
     if ai_probability > THRESHOLD:
         label = "Likely AI-generated"
@@ -80,6 +67,6 @@ def detect_image(image):
 
     return {
         "label": label,
-        "confidence": max(0.0, min(1.0, confidence)),
-        "ai_probability": max(0.0, min(1.0, ai_probability))
+        "confidence": confidence,
+        "ai_probability": ai_probability
     }
