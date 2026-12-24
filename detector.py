@@ -24,16 +24,19 @@ IMAGE_TRANSFORM = transforms.Compose([
 class ImagerTiny(nn.Module):
     def __init__(self):
         super().__init__()
+
         self.backbone = models.resnet50(weights=None)
-        self.backbone.fc = nn.Linear(
-            self.backbone.fc.in_features, 1
+
+        self.backbone.fc = nn.Sequential(
+            nn.Dropout(p=0.0),
+            nn.Linear(self.backbone.fc.in_features, 1)
         )
 
     def forward(self, x):
         return self.backbone(x)
 
 
-@st.cache_resource(show_spinner="Loading the AI image detector...")
+@st.cache_resource(show_spinner="Loading AI image detector...")
 def load_detector():
     torch.set_num_threads(1)
 
@@ -44,10 +47,17 @@ def load_detector():
         filename=MODEL_FILE
     )
 
-    state_dict = load_file(weights_path, device="cpu")
-    model.load_state_dict(state_dict, strict=True)
+    original_weights = load_file(weights_path, device="cpu")
 
+    # Match the weight names to the model structure.
+    state_dict = {
+        "backbone." + key: value
+        for key, value in original_weights.items()
+    }
+
+    model.load_state_dict(state_dict, strict=True)
     model.eval()
+
     return model
 
 
