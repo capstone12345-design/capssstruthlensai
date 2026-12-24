@@ -4,8 +4,10 @@ import torch
 import torch.nn as nn
 from torchvision import models, transforms
 from huggingface_hub import hf_hub_download
+from safetensors.torch import load_file
 
 MODEL_ID = "Imagers/Imager-1-tiny"
+MODEL_FILE = "model_imager-1-tiny.safetensors"
 THRESHOLD = 0.385
 
 IMAGE_TRANSFORM = transforms.Compose([
@@ -22,10 +24,10 @@ IMAGE_TRANSFORM = transforms.Compose([
 class ImagerTiny(nn.Module):
     def __init__(self):
         super().__init__()
-
         self.backbone = models.resnet50(weights=None)
-        self.backbone.fc = nn.Linear(
-            self.backbone.fc.in_features, 1
+        self.backbone.fc = nn.Sequential(
+            nn.Dropout(p=0.0),
+            nn.Linear(self.backbone.fc.in_features, 2)
         )
 
     def forward(self, x):
@@ -40,16 +42,17 @@ def load_detector():
 
     weights_path = hf_hub_download(
         repo_id=MODEL_ID,
-        filename="model/model_imager-1-tiny.pth"
+        filename=MODEL_FILE
     )
 
-    state_dict = torch.load(
-        weights_path,
-        map_location="cpu",
-        weights_only=True
-    )
+    original_weights = load_file(weights_path, device="cpu")
 
-    model.load_state_dict(state_dict)
+    state_dict = {
+        "backbone." + key: value
+        for key, value in original_weights.items()
+    }
+
+    model.load_state_dict(state_dict, strict=True)
     model.eval()
 
     return model
@@ -63,9 +66,10 @@ def detect_image(image):
     input_tensor = IMAGE_TRANSFORM(image).unsqueeze(0)
 
     with torch.inference_mode():
-        ai_probability = torch.sigmoid(
-            model(input_tensor)
-        ).item()
+        logits = model(input_tensor)
+        probabilities = torch.softmax(logits, dim=1)
+
+    ai_probability = probabilities[0][1].item()
 
     if ai_probability > THRESHOLD:
         label = "Likely AI-generated"
