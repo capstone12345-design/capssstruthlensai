@@ -4,10 +4,8 @@ import torch
 import torch.nn as nn
 from torchvision import models, transforms
 from huggingface_hub import hf_hub_download
-from safetensors.torch import load_file
 
 MODEL_ID = "Imagers/Imager-1-tiny"
-MODEL_FILE = "model_imager-1-tiny.safetensors"
 THRESHOLD = 0.385
 
 IMAGE_TRANSFORM = transforms.Compose([
@@ -26,10 +24,8 @@ class ImagerTiny(nn.Module):
         super().__init__()
 
         self.backbone = models.resnet50(weights=None)
-
-        self.backbone.fc = nn.Sequential(
-            nn.Dropout(p=0.0),
-            nn.Linear(self.backbone.fc.in_features, 1)
+        self.backbone.fc = nn.Linear(
+            self.backbone.fc.in_features, 1
         )
 
     def forward(self, x):
@@ -44,18 +40,16 @@ def load_detector():
 
     weights_path = hf_hub_download(
         repo_id=MODEL_ID,
-        filename=MODEL_FILE
+        filename="model/model_imager-1-tiny.pth"
     )
 
-    original_weights = load_file(weights_path, device="cpu")
+    state_dict = torch.load(
+        weights_path,
+        map_location="cpu",
+        weights_only=True
+    )
 
-    # Match the weight names to the model structure.
-    state_dict = {
-        "backbone." + key: value
-        for key, value in original_weights.items()
-    }
-
-    model.load_state_dict(state_dict, strict=True)
+    model.load_state_dict(state_dict)
     model.eval()
 
     return model
