@@ -38,14 +38,15 @@ def load_detector():
         repo_id=MODEL_ID,
         filename="model/model_imager-1-tiny.pth"
     )
-
     checkpoint = torch.load(
         weights_path,
         map_location="cpu",
         weights_only=True
     )
-print("CHECKPOINT CLASS MAPPING:", checkpoint.get("class_mapping"))
-print("CHECKPOINT BEST THRESHOLD:", checkpoint.get("best_threshold"))
+
+    print("CHECKPOINT CLASS MAPPING:", checkpoint.get("class_mapping"))
+    print("CHECKPOINT BEST THRESHOLD:", checkpoint.get("best_threshold"))
+
     state_dict = checkpoint["model"]
     model.load_state_dict(state_dict)
 
