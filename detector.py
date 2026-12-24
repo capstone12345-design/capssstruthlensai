@@ -59,7 +59,8 @@ def detect_image(image):
     with torch.inference_mode():
         output = model(input_tensor)
         probabilities = torch.softmax(output, dim=1)[0]
-
+print("RAW OUTPUT:", output)
+print("SOFTMAX:", probabilities)
     real_probability = probabilities[0].item()
     ai_probability = probabilities[1].item()
 
