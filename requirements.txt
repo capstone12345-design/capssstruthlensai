@@ -1,3 +1,4 @@
+streamlit
 Pillow
 huggingface_hub
 safetensors
