@@ -44,7 +44,8 @@ def load_detector():
         map_location="cpu",
         weights_only=True
     )
-
+print("CHECKPOINT CLASS MAPPING:", checkpoint.get("class_mapping"))
+print("CHECKPOINT BEST THRESHOLD:", checkpoint.get("best_threshold"))
     state_dict = checkpoint["model"]
     model.load_state_dict(state_dict)
 
